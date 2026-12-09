@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1120" />
+<title>Smart Budget Planner</title>
+<style>
+  :root{
+    --bg:#0b1120;
+    --card:#121d33;
+    --card2:#0f1830;
+    --line:#26334f;
+    --text:#e9effc;
+    --muted:#94a4c6;
+    --accent:#34d399;
+    --accent-ink:#04231a;
+    --danger:#fca5a5;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font:16px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;
+    -webkit-text-size-adjust:100%;
+    padding:16px 16px calc(28px + env(safe-area-inset-bottom));
+  }
+  .wrap{max-width:520px;margin:0 auto}
+  header{padding:6px 4px 16px}
+  h1{font-size:1.45rem;margin:0 0 4px;letter-spacing:-0.01em}
+  .sub{margin:0;color:var(--muted);font-size:0.95rem}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:16px;margin:0 0 14px}
+  h2{font-size:0.8rem;margin:0 0 12px;color:var(--muted);font-weight:700;text-transform:uppercase;letter-spacing:0.08em}
+  label{display:block;font-size:0.95rem;color:var(--muted);margin-bottom:8px}
+  input{
+    width:100%;background:var(--card2);color:var(--text);border:1px solid var(--line);
+    border-radius:12px;padding:14px;font-size:1.05rem;min-height:52px;
+  }
+  input::placeholder{color:#5d6d8d}
+  input:focus{outline:2px solid var(--accent);outline-offset:1px;border-color:transparent}
+  button{
+    font:inherit;border-radius:14px;border:1px solid var(--line);background:var(--card2);
+    color:var(--text);padding:14px 16px;min-height:52px;cursor:pointer;
+  }
+  button:active{transform:scale(0.99)}
+  .primary{
+    width:100%;background:var(--accent);color:var(--accent-ink);border:none;
+    font-weight:700;font-size:1.1rem;min-height:58px;margin:2px 0 18px;
+  }
+  .ghost{width:100%;color:var(--accent);border-style:dashed}
+  .rows{display:block}
+  .row{display:grid;grid-template-columns:1fr 1fr 52px;gap:8px;margin-bottom:12px}
+  .row .name{grid-column:1 / -1}
+  .row .del{
+    padding:0;min-height:52px;font-size:1.25rem;line-height:1;color:var(--muted);
+  }
+  .row .del:hover{color:var(--danger)}
+  .hint{color:var(--muted);font-size:0.85rem;margin:10px 0 0}
+  .err{
+    background:#3a1520;border:1px solid #7f2233;color:var(--danger);
+    border-radius:14px;padding:14px 16px;margin:0 0 14px;font-size:0.95rem;
+  }
+  .result h2{color:var(--accent)}
+  ul.picks{list-style:none;margin:0 0 14px;padding:0}
+  ul.picks li{
+    display:flex;justify-content:space-between;gap:12px;align-items:baseline;
+    padding:12px 0;border-bottom:1px solid var(--line);
+  }
+  ul.picks li:last-child{border-bottom:none}
+  .pname{font-weight:600;overflow-wrap:anywhere}
+  .pnum{color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;font-size:0.9rem}
+  .totals{display:grid;gap:8px;border-top:1px solid var(--line);padding-top:14px}
+  .trow{display:flex;justify-content:space-between;align-items:baseline;font-variant-numeric:tabular-nums}
+  .trow.big{font-size:1.15rem;font-weight:700}
+  .trow span:first-child{color:var(--muted);font-weight:400}
+  .trow.big span:first-child{color:var(--text);font-weight:700}
+  .note{color:var(--muted);font-size:0.95rem;margin:0 0 10px}
+  details{margin-top:14px;border-top:1px solid var(--line);padding-top:12px}
+  summary{cursor:pointer;color:var(--accent);font-size:0.95rem}
+  pre{
+    overflow-x:auto;background:var(--card2);border:1px solid var(--line);border-radius:12px;
+    padding:12px;font-size:0.72rem;line-height:1.35;margin:12px 0 0;color:#c7d5f0;
+  }
+  footer{color:#5d6d8d;font-size:0.8rem;text-align:center;padding:6px 8px 0}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <h1>Smart Budget Planner</h1>
+    <p class="sub">0/1 knapsack: the best value that fits your budget</p>
+  </header>
+
+  <section class="card">
+    <label for="budget">Your budget</label>
+    <input id="budget" type="number" inputmode="numeric" min="1" step="1" placeholder="30" />
+  </section>
+
+  <section class="card">
+    <h2>Products</h2>
+    <div class="rows" id="rows"></div>
+    <button id="add" class="ghost" type="button">+ Add product</button>
+    <p class="hint">Price is what it costs. Value is how much you want it.</p>
+  </section>
+
+  <button id="go" class="primary" type="button">Plan my budget</button>
+
+  <div id="err" class="err" hidden></div>
+  <section id="result" class="card result" hidden></section>
+
+  <footer>Same 0/1 knapsack DP as budget_planner.py</footer>
+</div>
+
+<script>
+(function () {
+  var rowsEl = document.getElementById('rows');
+  var budgetEl = document.getElementById('budget');
+  var errEl = document.getElementById('err');
+  var resultEl = document.getElementById('result');
+
+  function addRow(name, price, value) {
+    var row = document.createElement('div');
+    row.className = 'row';
+
+    var nameIn = document.createElement('input');
+    nameIn.className = 'name';
+    nameIn.type = 'text';
+    nameIn.placeholder = 'Product name';
+    nameIn.setAttribute('aria-label', 'Product name');
+    nameIn.value = name || '';
+
+    var priceIn = document.createElement('input');
+    priceIn.className = 'price';
+    priceIn.type = 'number';
+    priceIn.inputMode = 'numeric';
+    priceIn.min = '1';
+    priceIn.step = '1';
+    priceIn.placeholder = 'Price';
+    priceIn.setAttribute('aria-label', 'Price');
+    priceIn.value = (price === undefined || price === null) ? '' : price;
+
+    var valueIn = document.createElement('input');
+    valueIn.className = 'value';
+    valueIn.type = 'number';
+    valueIn.inputMode = 'numeric';
+    valueIn.min = '0';
+    valueIn.step = '1';
+    valueIn.placeholder = 'Value';
+    valueIn.setAttribute('aria-label', 'Value');
+    valueIn.value = (value === undefined || value === null) ? '' : value;
+
+    var del = document.createElement('button');
+    del.type = 'button';
+    del.className = 'del';
+    del.setAttribute('aria-label', 'Remove this product');
+    del.textContent = '\u00d7';
+    del.addEventListener('click', function () {
+      row.remove();
+      if (!rowsEl.children.length) addRow();
+    });
+
+    row.appendChild(nameIn);
+    row.appendChild(priceIn);
+    row.appendChild(valueIn);
+    row.appendChild(del);
+    rowsEl.appendChild(row);
+    return row;
+  }
+
+  document.getElementById('add').addEventListener('click', function () {
+    var row = addRow();
+    row.querySelector('.name').focus();
+  });
+
+  function isInt(text) {
+    return /^[+-]?\d+$/.test(text);
+  }
+
+  function showError(message) {
+    errEl.textContent = message;
+    errEl.hidden = false;
+    resultEl.hidden = true;
+    errEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }
+
+  function clearError() {
+    errEl.hidden = true;
+    errEl.textContent = '';
+  }
+
+  function solve(products, budget) {
+    var n = products.length;
+    var table = [];
+    for (var i = 0; i <= n; i++) {
+      table.push(new Array(budget + 1).fill(0));
+    }
+    for (var k = 1; k <= n; k++) {
+      var p = products[k - 1];
+      for (var b = 0; b <= budget; b++) {
+        table[k][b] = table[k - 1][b];
+        if (p.price <= b) {
+          var withItem = table[k - 1][b - p.price] + p.value;
+          if (withItem > table[k][b]) table[k][b] = withItem;
+        }
+      }
+    }
+    var chosen = [];
+    var left = budget;
+    for (var j = n; j > 0; j--) {
+      if (table[j][left] !== table[j - 1][left]) {
+        chosen.push(products[j - 1]);
+        left -= products[j - 1].price;
+      }
+    }
+    chosen.reverse();
+    return { table: table, chosen: chosen, best: table[n][budget] };
+  }
+
+  function dpTableText(products, budget, table) {
+    var lines = [];
+    var head = '        ';
+    for (var b = 0; b <= budget; b++) head += String(b).padStart(5, ' ');
+    lines.push(head);
+    for (var i = 0; i <= products.length; i++) {
+      var label = i === 0 ? 'none' : products[i - 1].name.slice(0, 8);
+      label = label.padEnd(8, ' ');
+      var line = label;
+      for (var c = 0; c <= budget; c++) line += String(table[i][c]).padStart(5, ' ');
+      lines.push(line);
+    }
+    return lines.join('\n');
+  }
+
+  function render(result, budget, products) {
+    resultEl.innerHTML = '';
+    resultEl.hidden = false;
+
+    var h = document.createElement('h2');
+    h.textContent = 'Plan';
+    resultEl.appendChild(h);
+
+    if (!result.chosen.length) {
+      var cheapest = products.reduce(function (min, p) { return Math.min(min, p.price); }, Infinity);
+      var p1 = document.createElement('p');
+      p1.className = 'note';
+      p1.textContent = 'Nothing fits in this budget. The cheapest product costs ' + cheapest + '.';
+      resultEl.appendChild(p1);
+
+      var totals0 = document.createElement('div');
+      totals0.className = 'totals';
+      totals0.appendChild(totalRow('Total cost', '0 of ' + budget, false));
+      totals0.appendChild(totalRow('Total value', '0', false));
+      resultEl.appendChild(totals0);
+      resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return;
+    }
+
+    var list = document.createElement('ul');
+    list.className = 'picks';
+    result.chosen.forEach(function (p) {
+      var li = document.createElement('li');
+      var name = document.createElement('span');
+      name.className = 'pname';
+      name.textContent = p.name;
+      var nums = document.createElement('span');
+      nums.className = 'pnum';
+      nums.textContent = 'price ' + p.price + '  \u00b7  value ' + p.value;
+      li.appendChild(name);
+      li.appendChild(nums);
+      list.appendChild(li);
+    });
+    resultEl.appendChild(list);
+
+    var totalCost = result.chosen.reduce(function (sum, p) { return sum + p.price; }, 0);
+    var totals = document.createElement('div');
+    totals.className = 'totals';
+    totals.appendChild(totalRow('Total cost', totalCost + ' of ' + budget, false));
+    totals.appendChild(totalRow('Total value', String(result.best), true));
+    totals.appendChild(totalRow('Money left', String(budget - totalCost), false));
+    resultEl.appendChild(totals);
+
+    if (products.length <= 8 && budget <= 30) {
+      var details = document.createElement('details');
+      var summary = document.createElement('summary');
+      summary.textContent = 'Show the DP table';
+      var pre = document.createElement('pre');
+      pre.textContent = dpTableText(products, budget, result.table);
+      details.appendChild(summary);
+      details.appendChild(pre);
+      resultEl.appendChild(details);
+    }
+
+    resultEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  function totalRow(label, value, big) {
+    var row = document.createElement('div');
+    row.className = big ? 'trow big' : 'trow';
+    var l = document.createElement('span');
+    l.textContent = label;
+    var v = document.createElement('span');
+    v.textContent = value;
+    row.appendChild(l);
+    row.appendChild(v);
+    return row;
+  }
+
+  document.getElementById('go').addEventListener('click', function () {
+    clearError();
+
+    var budgetText = budgetEl.value.trim();
+    if (budgetText === '') {
+      showError('Please type a number for your budget.');
+      return;
+    }
+    if (!isInt(budgetText)) {
+      showError('That is not a whole number. Try again.');
+      return;
+    }
+    var budget = parseInt(budgetText, 10);
+    if (budget < 1) {
+      showError('The budget must be 1 or more.');
+      return;
+    }
+
+    var products = [];
+    var rows = Array.prototype.slice.call(rowsEl.children);
+    for (var i = 0; i < rows.length; i++) {
+      var row = rows[i];
+      var name = row.querySelector('.name').value.trim();
+      var priceText = row.querySelector('.price').value.trim();
+      var valueText = row.querySelector('.value').value.trim();
+      if (name === '' && priceText === '' && valueText === '') continue;
+      if (name === '') {
+        showError('Product ' + (i + 1) + ' needs a name.');
+        return;
+      }
+      if (!isInt(priceText) || !isInt(valueText)) {
+        showError('Price and value must be whole numbers (' + name + ').');
+        return;
+      }
+      var price = parseInt(priceText, 10);
+      var value = parseInt(valueText, 10);
+      if (price < 1) {
+        showError('Price must be 1 or more (' + name + ').');
+        return;
+      }
+      if (value < 0) {
+        showError('Value cannot be negative (' + name + ').');
+        return;
+      }
+      products.push({ name: name, price: price, value: value });
+    }
+
+    if (!products.length) {
+      showError('No products entered. Nothing to plan.');
+      return;
+    }
+    if (products.length * (budget + 1) > 5000000) {
+      showError('That budget is too large for the table. Try a smaller one.');
+      return;
+    }
+
+    render(solve(products, budget), budget, products);
+  });
+
+  addRow('Headphones', 12, 8);
+  addRow('Cable', 3, 2);
+  addRow('Mouse', 7, 6);
+  addRow('Keyboard', 15, 9);
+  addRow('Webcam', 9, 7);
+})();
+</script>
+</body>
+</html>
